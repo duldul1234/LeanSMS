@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Telephony
@@ -35,6 +36,7 @@ data class SmsThread(
 class MainActivity : AppCompatActivity() {
 
     private lateinit var recyclerView: RecyclerView
+    private lateinit var statusBanner: TextView
     private lateinit var prefs: Prefs
     private val threads = mutableListOf<SmsThread>()
 
@@ -50,20 +52,22 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
 
-        // Programmatic zero-XML-bloat layout
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 16)
+            setBackgroundColor(Color.parseColor("#121212"))
+            setPadding(36, 96, 36, 24)
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, 24)
         }
 
         val title = TextView(this).apply {
             text = "LeanSMS"
             textSize = 22f
+            setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
@@ -79,6 +83,14 @@ class MainActivity : AppCompatActivity() {
         header.addView(title)
         header.addView(purgeBtn)
         root.addView(header)
+
+        statusBanner = TextView(this).apply {
+            text = "Loading messages..."
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 16, 0, 16)
+        }
+        root.addView(statusBanner)
 
         recyclerView = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
@@ -96,7 +108,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (hasSmsPermissions()) loadThreads()
+        if (hasSmsPermissions()) {
+            loadThreads()
+        } else {
+            statusBanner.text = "SMS permission missing. Enable in Settings > Apps > LeanSMS > Permissions."
+        }
     }
 
     private fun hasSmsPermissions(): Boolean {
@@ -128,42 +144,47 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadThreads() {
         threads.clear()
-        val seenThreads = HashSet<Long>()
-        val cursor = contentResolver.query(
-            Telephony.Sms.CONTENT_URI,
-            arrayOf(
-                Telephony.Sms.THREAD_ID,
-                Telephony.Sms.ADDRESS,
-                Telephony.Sms.BODY,
-                Telephony.Sms.DATE,
-                Telephony.Sms.LOCKED
-            ),
-            null,
-            null,
-            "${Telephony.Sms.DATE} DESC"
-        )
+        try {
+            val seenThreads = HashSet<Long>()
+            val cursor = contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(
+                    Telephony.Sms.THREAD_ID,
+                    Telephony.Sms.ADDRESS,
+                    Telephony.Sms.BODY,
+                    Telephony.Sms.DATE,
+                    Telephony.Sms.LOCKED
+                ),
+                null,
+                null,
+                "${Telephony.Sms.DATE} DESC"
+            )
 
-        cursor?.use {
-            val idxThread = it.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
-            val idxAddr = it.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
-            val idxBody = it.getColumnIndexOrThrow(Telephony.Sms.BODY)
-            val idxDate = it.getColumnIndexOrThrow(Telephony.Sms.DATE)
-            val idxLocked = it.getColumnIndexOrThrow(Telephony.Sms.LOCKED)
+            cursor?.use {
+                val idxThread = it.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
+                val idxAddr = it.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                val idxBody = it.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                val idxDate = it.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                val idxLocked = it.getColumnIndexOrThrow(Telephony.Sms.LOCKED)
 
-            while (it.moveToNext()) {
-                val tId = it.getLong(idxThread)
-                if (seenThreads.add(tId)) {
-                    threads.add(
-                        SmsThread(
-                            threadId = tId,
-                            address = it.getString(idxAddr) ?: "Unknown",
-                            snippet = it.getString(idxBody) ?: "",
-                            date = it.getLong(idxDate),
-                            isLocked = it.getInt(idxLocked) == 1
+                while (it.moveToNext()) {
+                    val tId = it.getLong(idxThread)
+                    if (seenThreads.add(tId)) {
+                        threads.add(
+                            SmsThread(
+                                threadId = tId,
+                                address = it.getString(idxAddr) ?: "Unknown",
+                                snippet = it.getString(idxBody) ?: "",
+                                date = it.getLong(idxDate),
+                                isLocked = it.getInt(idxLocked) == 1
+                            )
                         )
-                    )
+                    }
                 }
             }
+            statusBanner.text = if (threads.isEmpty()) "Inbox empty (0 threads)" else "${threads.size} threads"
+        } catch (e: Exception) {
+            statusBanner.text = "Error reading SMS: ${e.message}"
         }
         recyclerView.adapter = ThreadAdapter()
     }
@@ -193,8 +214,15 @@ class MainActivity : AppCompatActivity() {
         private val fmt = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
 
         inner class VH(val container: LinearLayout) : RecyclerView.ViewHolder(container) {
-            val senderTxt = TextView(container.context).apply { textSize = 16f }
-            val bodyTxt = TextView(container.context).apply { textSize = 13f; maxLines = 2 }
+            val senderTxt = TextView(container.context).apply {
+                textSize = 16f
+                setTextColor(Color.WHITE)
+            }
+            val bodyTxt = TextView(container.context).apply {
+                textSize = 13f
+                maxLines = 2
+                setTextColor(Color.LTGRAY)
+            }
             val muteBtn = Button(container.context)
             val lockBtn = Button(container.context)
             val delBtn = Button(container.context).apply { text = "Del" }
