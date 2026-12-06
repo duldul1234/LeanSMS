@@ -11,6 +11,8 @@
         android:name=".LeanSmsApp"
         android:allowBackup="false"
         android:label="LeanSMS"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Material3.DayNight.NoActionBar">
 
