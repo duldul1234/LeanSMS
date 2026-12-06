@@ -26,10 +26,11 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compile APK
+        working-directory: ./LeanSMS
         run: gradle assembleDebug
 
       - name: Upload LeanSMS APK
         uses: actions/upload-artifact@v4
         with:
           name: LeanSMS-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: LeanSMS/app/build/outputs/apk/debug/app-debug.apk
